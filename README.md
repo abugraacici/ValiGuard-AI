@@ -16,28 +16,33 @@ Sistem; veri kaymasını (PSI, KS), modelin ayırt etme gücünü (Gini), kalibr
 | 🎯 Gini Analizi | Kredi risk modelinin ayırt etme gücünü ölçer. |
 | ⚖️ Kalibrasyon Analizi | Tahmin edilen temerrüt olasılığı (PD) ile gerçekleşen temerrüt oranını (ODR) karşılaştırır. |
 | 💰 Maliyet Optimizasyonu | FP ve FN maliyetlerini dikkate alarak karar eşiklerini değerlendirir. |
+| 📂 CSV Desteği | Harici referans ve güncel CSV dosyalarını okuyarak analiz süreçlerinde kullanır. |
 | 📝 Otomatik Raporlama | Model sağlık ve validasyon raporları oluşturur. |
-| 🖥️ İnteraktif Arayüz | Veri boyutu, kayma şiddeti ve maliyet parametrelerini dinamik olarak inceleme imkânı sunar. |
+| 🖥️ İnteraktif Arayüz | Sentetik veri veya CSV yükleme ile veri boyutu, kayma şiddeti ve maliyet parametrelerini dinamik olarak inceleme imkânı sunar. |
 
 ---
 
 ## 🏗️ Sistem Mimarisi
 
-### 1. Veri Üretimi ve Senaryo Simülasyonu
+### 1. Veri Üretimi ve CSV Okuma
 
 **Dosya:** `src/data_gen.py`
 
-Sistem, model validasyon süreçlerini test edebilmek amacıyla referans (baseline) ve veri kayması (drift) içeren güncel kredi riski veri setleri üretir.
+Sistem, model validasyon süreçlerini test edebilmek amacıyla referans (baseline) ve veri kayması (drift) içeren güncel kredi riski veri setleri üretir. Bunun yanında harici CSV dosyalarını okuyarak gerçek veri setleri üzerinde analiz yapılmasına da olanak tanır.
 
 **Temel yetenekler:**
 
 - Referans veri setinin oluşturulması
 - Güncel dönem verilerinin simülasyonu
 - Kontrollü veri kayması senaryolarının oluşturulması
+- Harici CSV dosyalarının sisteme yüklenmesi ve okunması
+- `parse_csv_content` ile CSV içeriklerinin ayrıştırılması
+- `load_csv_file` ile CSV dosyalarının yüklenmesi
+- Özel skor ve hedef sütunlarının kullanıcı tarafından eşleştirilmesi
 - Farklı veri boyutlarıyla test yapılabilmesi
 - Model performansındaki değişimlerin incelenmesi
 
-Bu yapı sayesinde modelin farklı piyasa ve müşteri profillerindeki davranışları simüle edilerek validasyon senaryoları oluşturulur.
+Bu yapı sayesinde hem sentetik veriler hem de harici referans ve güncel CSV veri setleri üzerinden validasyon senaryoları oluşturulabilir.
 
 ### 2. Veri Kayması ve Model Sağlığı Analizi
 
@@ -98,32 +103,36 @@ Streamlit tabanlı kullanıcı arayüzü üzerinden validasyon senaryoları dina
 
 **Kullanıcı tarafından değiştirilebilen parametreler:**
 
+- Veri kaynağı seçimi (Sentetik / CSV)
+- Harici referans ve güncel CSV dosyalarının yüklenmesi
+- Özel skor sütunu adı
+- Özel hedef sütunu adı
 - Veri seti boyutu
 - Veri kayması (drift) şiddeti
 - False Positive (FP) maliyet parametresi
 - False Negative (FN) maliyet parametresi
 - Karar eşiği (cutoff) değeri
 
-Bu parametreler üzerinden farklı senaryolar oluşturularak modelin veri sağlığı ve karar maliyeti üzerindeki etkiler gözlemlenebilir.
+Bu parametreler üzerinden farklı senaryolar oluşturularak modelin veri sağlığı ve karar maliyeti üzerindeki etkiler gözlemlenebilir. Kullanıcı, sentetik veri üretimi yerine kendi CSV veri setlerini de analiz sürecine dahil edebilir.
 
 ---
 
 ## 🔄 Sistem İş Akışı
 
-ValiGuard-AI, veri üretiminden model sağlığı değerlendirmesine ve karar eşiği optimizasyonuna kadar uzanan bütünleşik bir validasyon süreci yürütür.
+ValiGuard-AI, veri girişinden model sağlığı değerlendirmesine ve karar eşiği optimizasyonuna kadar uzanan bütünleşik bir validasyon süreci yürütür.
 
 ```text
 ┌──────────────────────────────┐
-│       DATA GENERATION        │
+│        DATA / CSV INPUT      │
 │                              │
-│  Baseline veri üretimi       │
-│  Güncel veri üretimi         │
-│  Drift senaryosu oluşturma   │
+│  Sentetik veri üretimi       │
+│  Harici CSV yükleme          │
+│  Baseline / Güncel veri      │
 └──────────────┬───────────────┘
                │
                ▼
 ┌──────────────────────────────┐
-│       DRIFT ANALYSIS         │
+│        DRIFT ANALYSIS        │
 │                              │
 │  PSI hesaplama               │
 │  KS istatistikleri           │
@@ -153,10 +162,12 @@ ValiGuard-AI, veri üretiminden model sağlığı değerlendirmesine ve karar e�
 │       REPORT GENERATION      │
 │                              │
 │  health_report.json          │
-│  validation_report.md        │
+│  validation_report.md       │
 │  Aksiyon önerileri           │
 └──────────────────────────────┘
 ```
+
+> **Veri Girişi:** Sistem hem sentetik veri üretebilir hem de harici referans ve güncel CSV dosyalarını yükleyerek analiz gerçekleştirebilir.
 
 ---
 
@@ -165,15 +176,19 @@ ValiGuard-AI, veri üretiminden model sağlığı değerlendirmesine ve karar e�
 ```text
 valiguard-ai/
 │
+├── data/                         # Veri dosyaları
+│
 ├── src/
-│   ├── data_gen.py              # Baseline ve drift veri üretimi
+│   ├── data_gen.py              # Sentetik veri üretimi ve CSV okuyucu
 │   ├── drift_metrics.py         # PSI, KS, Gini ve kalibrasyon analizi
-│   ├── threshold_report.py     # Cutoff optimizasyonu ve raporlama
+│   ├── threshold_report.py      # Cutoff optimizasyonu ve raporlama
 │   └── app.py                   # Streamlit interaktif arayüzü
 │
 ├── reports/
 │   ├── health_report.json       # Model sağlık analiz raporu
-│   └── validation_report.md    # Cutoff validasyon raporu
+│   └── validation_report.md     # Cutoff validasyon raporu
+│
+├── .gitignore                   # Git dışında tutulacak dosyalar
 │
 └── README.md                    # Proje dokümantasyonu
 ```
@@ -185,8 +200,8 @@ valiguard-ai/
 ### Gereksinimler
 
 - Python 3.x
+- Python standart kütüphaneleri
 - Streamlit
-- Projede kullanılan veri analizi ve istatistik kütüphaneleri
 
 ### 1. Proje Dizinine Geçiş
 
@@ -216,7 +231,13 @@ Streamlit tabanlı arayüzü başlatmak için:
 streamlit run src/app.py
 ```
 
-Arayüz üzerinden veri boyutu, drift şiddeti ve maliyet parametreleri değiştirilerek farklı validasyon senaryoları incelenebilir.
+Arayüz üzerinden:
+
+- Sentetik veya CSV veri kaynağı seçilebilir.
+- Referans ve güncel CSV dosyaları yüklenebilir.
+- Skor ve hedef sütunları tanımlanabilir.
+- Veri boyutu, drift şiddeti ve maliyet parametreleri değiştirilebilir.
+- Farklı validasyon senaryoları incelenebilir.
 
 ---
 
@@ -244,26 +265,19 @@ ValiGuard-AI, validasyon sonuçlarını iki temel rapor üzerinden sunar.
 
 **Dosya:** `reports/health_report.json`
 
-İçerdiği temel bilgiler:
-
-- Değişken bazlı PSI sonuçları
-- KS istatistikleri
-- Model Gini performansı
-- PD ve ODR kalibrasyon karşılaştırması
-- Genel model sağlık durumu
-- Aksiyon önerisi
+- PSI ve KS sonuçları
+- Gini performansı
+- PD / ODR kalibrasyonu
+- Model sağlık durumu ve aksiyon önerisi
 
 ### 2. Karar Eşiği Validasyon Raporu
 
 **Dosya:** `reports/validation_report.md`
 
-İçerdiği temel bilgiler:
-
 - Aday cutoff değerleri
-- FP ve FN karar maliyetleri
-- Beklenen toplam kayıp maliyeti
-- Optimum karar eşiği
-- Validasyon değerlendirmesi
+- FP / FN maliyetleri
+- Beklenen kayıp maliyeti
+- Optimum cutoff ve validasyon sonucu
 
 ---
 
@@ -275,7 +289,6 @@ Veri dağılımındaki değişimleri izleyerek, modelin ayırt etme ve kalibrasy
 
 **Temel yaklaşım:**
 
-`Veriyi üret → Kaymayı ölç → Model sağlığını değerlendir → Cutoff değerini optimize et → Raporla`
+`CSV yükle → Veriyi analiz et → Kaymayı ölç → Model sağlığını değerlendir → Cutoff değerini optimize et → Raporla`
 
 ---
-
